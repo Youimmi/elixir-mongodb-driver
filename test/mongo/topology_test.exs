@@ -51,6 +51,21 @@ defmodule Mongo.TopologyTest do
     end
   end
 
+  test "the error of the checkout of a session is returned to the caller" do
+    top = start_topology()
+    assert {:ok, _} = Mongo.ping(top)
+
+    ## the description of the server is known, but its connection pool is gone
+    :sys.replace_state(top, fn state -> %{state | connection_pools: %{}} end)
+
+    assert {:error, %Mongo.Error{message: message}} = Mongo.Session.start_session(top, :write, [])
+    assert message =~ "no longer available"
+    assert {:error, %Mongo.Error{message: ^message}} = Mongo.find(top, "checkout_error", %{})
+    assert {:error, %Mongo.Error{message: ^message}} = Mongo.find_one(top, "checkout_error", %{})
+    assert {:error, %Mongo.Error{message: ^message}} = Mongo.insert_one(top, "checkout_error", %{name: "Greta"})
+    assert {:error, %Mongo.Error{message: ^message}} = Mongo.transaction(top, fn -> :ok end)
+  end
+
   test "the topology answers while the monitor and the connection pool of a removed server are stopping" do
     top = start_topology()
     assert {:ok, _} = Mongo.ping(top)
