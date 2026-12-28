@@ -701,8 +701,6 @@ defmodule Mongo do
         [%{"n" => count}] -> {:ok, count}
         [] -> {:ok, 0}
       end
-    else
-      _ -> {:error, Mongo.Error.exception("Failed to count")}
     end
   end
 
@@ -964,8 +962,8 @@ defmodule Mongo do
           true -> check_write_concern({:ok, %Mongo.InsertManyResult{inserted_ids: ids}}, doc)
         end
 
-      _ ->
-        {:error, Mongo.Error.exception("Failed to insert many")}
+      error ->
+        error
     end
   end
 

@@ -161,6 +161,43 @@ defmodule Mongo.TransactionRetriesTest do
     assert [:configureFailPoint, :abortTransaction, :insert, :configureFailPoint, :create] = get_succeeded_events(catcher) |> Enum.reject(fn event -> event == :more_to_come end)
   end
 
+  ## the function of the transaction calls one of these, and the command of the first call fails
+  for {name, command} <- [insert_many: "insert", count_documents: "aggregate"] do
+    @tag :rs_required
+    test "transaction, retry after an error of #{name}", %{pid: top} do
+      coll = unique_collection()
+
+      :ok = Mongo.create(top, coll)
+
+      call = fn ->
+        case unquote(name) do
+          :insert_many -> Mongo.insert_many(top, coll, [%{name: "Greta"}, %{name: "Waldo"}])
+          :count_documents -> Mongo.count_documents(top, coll, %{})
+        end
+      end
+
+      cmd = [
+        configureFailPoint: "failCommand",
+        mode: [times: 1],
+        data: [errorCode: 112, failCommands: [unquote(command)], errorLabels: ["TransientTransactionError"]]
+      ]
+
+      {:ok, _doc} = Mongo.admin_command(top, cmd)
+      assert {:error, %Mongo.Error{code: 112, error_labels: ["TransientTransactionError"]}} = call.()
+
+      {:ok, _doc} = Mongo.admin_command(top, cmd)
+      {:ok, runs} = Agent.start_link(fn -> 0 end)
+
+      assert {:ok, _} =
+               Mongo.transaction(top, fn ->
+                 Agent.update(runs, &(&1 + 1))
+                 call.()
+               end)
+
+      assert Agent.get(runs, & &1) == 2
+    end
+  end
+
   defp get_succeeded_events(catcher) do
     catcher
     |> EventCatcher.succeeded_events()
