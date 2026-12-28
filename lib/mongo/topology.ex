@@ -271,6 +271,13 @@ defmodule Mongo.Topology do
   ##
   # checkin the current session
   #
+  # Without a session pool the topology has not been connected to a server yet, so the session was checked out from its
+  # predecessor with the same name. The session is dropped, as the server removes it when it expires.
+  #
+  def handle_cast({:checkin_session, _server_session}, %{:session_pool => nil} = state) do
+    {:noreply, state}
+  end
+
   def handle_cast({:checkin_session, server_session}, %{:session_pool => pool} = state) do
     {:noreply, %{state | session_pool: SessionPool.checkin(pool, server_session)}}
   end

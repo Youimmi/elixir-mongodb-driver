@@ -66,6 +66,14 @@ defmodule Mongo.TopologyTest do
     assert {:error, %Mongo.Error{message: ^message}} = Mongo.transaction(top, fn -> :ok end)
   end
 
+  test "a session that is checked in before the topology is connected to a server is dropped" do
+    ## no server listens on this port, so the topology never creates its session pool
+    top = start_supervised!({Mongo, database: "mongodb_test", seeds: ["127.0.0.1:1"]})
+
+    assert :ok = Mongo.Topology.checkin_session(top, Mongo.Session.ServerSession.new())
+    assert %{session_pool: nil} = :sys.get_state(top)
+  end
+
   test "the topology answers while the monitor and the connection pool of a removed server are stopping" do
     top = start_topology()
     assert {:ok, _} = Mongo.ping(top)
